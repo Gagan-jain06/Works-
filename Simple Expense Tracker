@@ -1,0 +1,393 @@
+import datetime
+import sqlite3
+from tkcalendar import DateEntry
+from tkinter import *
+from tkinter import ttk
+import tkinter.messagebox as mb
+
+# ================= DATABASE =================
+
+connector = sqlite3.connect("Expense Tracker.db")
+cursor = connector.cursor()
+
+connector.execute('''
+CREATE TABLE IF NOT EXISTS ExpenseTracker (
+    ID INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    Date DATETIME,
+    Payee TEXT,
+    Description TEXT,
+    Amount FLOAT,
+    ModeOfPayment TEXT
+)
+''')
+
+connector.commit()
+
+# ================= MAIN WINDOW =================
+
+root = Tk()
+root.title("Modern Expense Tracker")
+root.geometry("1300x660")
+root.configure(bg="#0f172a")
+root.resizable(False, False)
+
+# ================= COLORS =================
+
+BG = "#0f172a"
+CARD = "#1e293b"
+CARD2 = "#111827"
+ACCENT = "#38bdf8"
+ACCENT2 = "#7c3aed"
+TEXT = "#f8fafc"
+SUBTEXT = "#94a3b8"
+ENTRY_BG = "#334155"
+BTN = "#2563eb"
+
+# ================= VARIABLES =================
+
+desc = StringVar()
+amnt = DoubleVar()
+payee = StringVar()
+MoP = StringVar(value="Cash")
+
+# ================= FUNCTIONS =================
+
+def list_all_expenses():
+
+    table.delete(*table.get_children())
+
+    all_data = connector.execute('SELECT * FROM ExpenseTracker')
+    data = all_data.fetchall()
+
+    total = 0
+
+    for values in data:
+        table.insert('', END, values=values)
+        total += values[4]
+
+    total_label.config(text=f"₹ {round(total, 2)}")
+
+
+def clear_fields():
+
+    desc.set('')
+    payee.set('')
+    amnt.set(0.0)
+    MoP.set("Cash")
+    date.set_date(datetime.datetime.now().date())
+
+
+def add_expense():
+
+    if not payee.get() or not desc.get() or not amnt.get():
+        mb.showerror("Error", "Please fill all fields")
+        return
+
+    connector.execute(
+        'INSERT INTO ExpenseTracker (Date, Payee, Description, Amount, ModeOfPayment) VALUES (?, ?, ?, ?, ?)',
+        (date.get_date(), payee.get(), desc.get(), amnt.get(), MoP.get())
+    )
+
+    connector.commit()
+
+    clear_fields()
+    list_all_expenses()
+
+    mb.showinfo("Success", "Expense Added Successfully")
+
+
+def delete_expense():
+
+    if not table.selection():
+        mb.showerror("Error", "Select an Expense")
+        return
+
+    selected = table.item(table.focus())
+    values = selected['values']
+
+    connector.execute(
+        'DELETE FROM ExpenseTracker WHERE ID=?',
+        (values[0],)
+    )
+
+    connector.commit()
+
+    list_all_expenses()
+
+    mb.showinfo("Deleted", "Expense Deleted Successfully")
+
+
+# ================= TOP BAR =================
+
+topbar = Frame(root, bg=BG)
+topbar.pack(fill=X, pady=8)
+
+title = Label(
+    topbar,
+    text="💸 Smart Expense Tracker",
+    bg=BG,
+    fg=TEXT,
+    font=("Segoe UI", 24, "bold")
+)
+
+title.pack(side=LEFT, padx=20)
+
+# ================= LEFT PANEL =================
+
+left_panel = Frame(root, bg=CARD)
+left_panel.place(x=20, y=70, width=320, height=580)
+
+# ================= RIGHT PANEL =================
+
+right_panel = Frame(root, bg=CARD)
+right_panel.place(x=360, y=70, width=920, height=580)
+
+# ================= TOTAL CARD =================
+
+total_card = Frame(
+    left_panel,
+    bg=ACCENT2
+)
+
+total_card.place(x=15, y=15, width=290, height=100)
+
+Label(
+    total_card,
+    text="Total Expenses",
+    bg=ACCENT2,
+    fg="white",
+    font=("Segoe UI", 14, "bold")
+).place(x=20, y=15)
+
+total_label = Label(
+    total_card,
+    text="₹ 0",
+    bg=ACCENT2,
+    fg="white",
+    font=("Segoe UI", 26, "bold")
+)
+
+total_label.place(x=20, y=45)
+
+# ================= FORM =================
+
+Label(
+    left_panel,
+    text="Add New Expense",
+    bg=CARD,
+    fg=TEXT,
+    font=("Segoe UI", 17, "bold")
+).place(x=15, y=140)
+
+# ================= LABEL FUNCTION =================
+
+def make_label(text, y):
+    Label(
+        left_panel,
+        text=text,
+        bg=CARD,
+        fg=SUBTEXT,
+        font=("Segoe UI", 10, "bold")
+    ).place(x=15, y=y)
+
+# ================= ENTRY FUNCTION =================
+
+def make_entry(var, y):
+
+    Entry(
+        left_panel,
+        textvariable=var,
+        font=("Segoe UI", 11),
+        bg=ENTRY_BG,
+        fg="white",
+        insertbackground="white",
+        relief=FLAT,
+        width=28
+    ).place(x=15, y=y)
+
+
+# ================= INPUT FIELDS =================
+
+make_label("Date", 190)
+
+date = DateEntry(
+    left_panel,
+    width=26,
+    background=ACCENT,
+    foreground='white',
+    borderwidth=0,
+    font=("Segoe UI", 10)
+)
+
+date.place(x=15, y=215)
+
+make_label("Payee", 255)
+make_entry(payee, 280)
+
+make_label("Description", 325)
+make_entry(desc, 350)
+
+make_label("Amount", 395)
+make_entry(amnt, 420)
+
+# ================= PAYMENT METHOD =================
+
+make_label("Payment Method", 450)
+
+payment = OptionMenu(
+    left_panel,
+    MoP,
+    "Cash",
+    "UPI",
+    "Google Pay",
+    "PhonePe",
+    "Debit Card",
+    "Credit Card"
+)
+
+payment.config(
+    bg=ENTRY_BG,
+    fg="white",
+    activebackground=ACCENT,
+    activeforeground="white",
+    relief=FLAT,
+    font=("Segoe UI", 10),
+    width=24
+)
+
+payment.place(x=15, y=475)
+
+# ================= BUTTONS =================
+
+def modern_button(text, command, x, y, color):
+
+    Button(
+        left_panel,
+        text=text,
+        command=command,
+        bg=color,
+        fg="white",
+        activebackground=color,
+        activeforeground="white",
+        relief=FLAT,
+        cursor="hand2",
+        font=("Segoe UI", 10, "bold"),
+        width=14,
+        height=2
+    ).place(x=x, y=y)
+
+
+modern_button("Add Expense", add_expense, 15, 540, BTN)
+modern_button("Clear", clear_fields, 165, 540, "#475569")
+
+# ================= TABLE TITLE =================
+
+Label(
+    right_panel,
+    text="Expense History",
+    bg=CARD,
+    fg=TEXT,
+    font=("Segoe UI", 18, "bold")
+).pack(anchor="w", padx=20, pady=15)
+
+# ================= TABLE STYLE =================
+
+style = ttk.Style()
+
+style.theme_use("clam")
+
+style.configure(
+    "Treeview",
+    background=CARD2,
+    foreground="white",
+    rowheight=34,
+    fieldbackground=CARD2,
+    bordercolor=CARD2,
+    borderwidth=0,
+    font=("Segoe UI", 10)
+)
+
+style.configure(
+    "Treeview.Heading",
+    background=ACCENT,
+    foreground="white",
+    font=("Segoe UI", 10, "bold"),
+    relief="flat"
+)
+
+style.map(
+    "Treeview",
+    background=[("selected", ACCENT2)]
+)
+
+# ================= TABLE FRAME =================
+
+table_frame = Frame(right_panel, bg=CARD)
+table_frame.pack(fill=BOTH, expand=True, padx=20, pady=5)
+
+scroll_y = Scrollbar(table_frame)
+scroll_y.pack(side=RIGHT, fill=Y)
+
+table = ttk.Treeview(
+    table_frame,
+    yscrollcommand=scroll_y.set,
+    columns=("ID", "Date", "Payee", "Description", "Amount", "Mode"),
+    show="headings"
+)
+
+scroll_y.config(command=table.yview)
+
+table.heading("ID", text="ID")
+table.heading("Date", text="Date")
+table.heading("Payee", text="Payee")
+table.heading("Description", text="Description")
+table.heading("Amount", text="Amount")
+table.heading("Mode", text="Payment")
+
+table.column("ID", width=60, anchor=CENTER)
+table.column("Date", width=120, anchor=CENTER)
+table.column("Payee", width=160, anchor=CENTER)
+table.column("Description", width=280, anchor=W)
+table.column("Amount", width=110, anchor=CENTER)
+table.column("Mode", width=160, anchor=CENTER)
+
+table.pack(fill=BOTH, expand=True)
+
+# ================= BOTTOM ACTIONS =================
+
+bottom_bar = Frame(right_panel, bg=CARD)
+bottom_bar.pack(fill=X, padx=20, pady=10)
+
+Button(
+    bottom_bar,
+    text="Delete Selected Expense",
+    command=delete_expense,
+    bg="#ef4444",
+    fg="white",
+    relief=FLAT,
+    font=("Segoe UI", 10, "bold"),
+    cursor="hand2",
+    padx=18,
+    pady=8
+).pack(side=LEFT)
+
+Button(
+    bottom_bar,
+    text="Refresh",
+    command=list_all_expenses,
+    bg="#10b981",
+    fg="white",
+    relief=FLAT,
+    font=("Segoe UI", 10, "bold"),
+    cursor="hand2",
+    padx=18,
+    pady=8
+).pack(side=LEFT, padx=12)
+
+# ================= LOAD DATA =================
+  
+list_all_expenses()
+
+# ================= MAIN LOOP =================
+
+root.mainloop()
